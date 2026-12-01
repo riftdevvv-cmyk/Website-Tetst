@@ -1,0 +1,27 @@
+# Deploy VexilStore
+
+## Sebelum produksi
+
+Project ini adalah server Node.js + SQLite, bukan aplikasi statis. **Jangan langsung deploy di Vercel:** filesystem Vercel tidak persisten dan SQLite, sesi, gambar, dan upload lokal akan hilang/tidak konsisten. Gunakan VPS atau layanan Node dengan satu instance dan disk persisten, Node.js 24+, HTTPS reverse proxy, dan backup SQLite beserta folder upload. Server harus menerima header HTTPS dari satu proxy tepercaya (konfigurasi `trust proxy` saat ini mengasumsikan satu proxy); batasi akses langsung ke port Node. Jangan gunakan beberapa instance dengan database SQLite terpisah.
+
+ZIP sumber berisi contoh kredensial dan database lama. Anggap kredensial dalam ZIP sudah bocor: segera cabut/rotasi password SMTP/app password dan password admin terkait, periksa akses akun, dan jangan publikasikan ZIP maupun database. Repo awal masih mengandung ZIP tersebut; hapus dari riwayat dengan prosedur yang sesuai sebelum repo dipublikasikan. Database ZIP tidak otomatis diimpor; jangan asal menyalin file SQLite tanpa backup konsisten termasuk WAL.
+
+## Setup
+
+1. Arahkan DNS `VexilStore.web.id` ke server dan pasang sertifikat HTTPS. Set reverse proxy ke port aplikasi; pastikan `X-Forwarded-Proto` diset proxy.
+2. Jalankan `npm ci`, salin `.env.example` ke `.env` di server. Jangan commit `.env`. Isi `SESSION_SECRET` dengan nilai acak panjang (misalnya hasil `openssl rand -hex 32`), SMTP_HOST/PORT/USER/PASSWORD/FROM, dan ADMIN_EMAIL. Gunakan email pengirim yang diverifikasi oleh penyedia SMTP. Pastikan BASE_URL dan CORS_ORIGINS sesuai domain.
+3. Jalankan `npm run db:migrate` lalu `npm run admin:create` di terminal interaktif. Simpan data, `public/assets/uploads` dan `public/assets/payment` di disk persisten, dan buat backup berkala dengan `npm run db:backup` serta backup file upload. Jangan mengekspos folder data atau private ke web.
+4. Jalankan `npm start` menggunakan process manager. Buka `/control-center/login`, atur produk dan pembayaran, lalu lakukan transaksi percobaan penuh termasuk email dan unduhan. Untuk GoPay, ikuti kontrak Bridge di `/api/payment/bridge-contract` dan konfigurasi device. Notifikasi Android bukan bukti settlement kriptografis: device yang dikompromikan dapat memalsukan pembayaran; gunakan verifikasi manual/penyedia webhook resmi jika risiko ini tidak bisa diterima.
+
+## Google Drive (opsional, file baru)
+
+1. Di Google Cloud aktifkan Drive API, buat OAuth consent screen dan OAuth client tipe Web. Tambahkan akun sebagai test user jika aplikasi masih Testing. Perhatikan refresh token aplikasi Testing bisa kedaluwarsa; gunakan konfigurasi produksi Google yang sesuai.
+2. Gunakan OAuth 2.0 Playground (atau aplikasi OAuth tepercaya milik sendiri) dengan client ID dan secret sendiri, beri scope `https://www.googleapis.com/auth/drive`, izinkan offline access, lalu tukarkan authorization code untuk refresh token. Simpan rahasia hanya di environment server, jangan kirim ke chat atau commit.
+3. Buat folder Drive pribadi untuk produk. Pastikan akun OAuth memiliki akses ke folder; salin folder ID dari URL. Isi `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, dan `GOOGLE_DRIVE_FOLDER_ID` di `.env`, lalu restart. API key saja tidak cukup untuk upload privat. Semua variabel harus lengkap atau semuanya kosong. Scope ini memberi akses luas ke Drive akun tersebut; gunakan akun khusus toko dan jaga refresh token. Uji izin folder sebelum menerima transaksi.
+4. Upload file produk baru lewat admin Delivery. Setelah pembayaran terverifikasi, aplikasi memberi izin reader pada email pembeli lalu mengirim link download Google Drive langsung. Pembeli harus login ke akun Google yang menggunakan email checkout; email non-Gmail juga bisa jika terdaftar sebagai akun Google. File lokal lama tidak otomatis dipindah dan tetap menggunakan link toko. Dengan Drive belum dikonfigurasi, file upload disimpan lokal, bukan Drive. Pastikan folder dan file tidak dibagikan publik atau ke orang lain lewat izin turunan: izin folder diwariskan dan tidak bisa dibatasi hanya dengan izin file.
+
+Email otomatis dikirim setelah pembayaran diverifikasi, bukan saat checkout. Cek log email di admin; kegagalan SMTP tidak membatalkan status paid dan tidak ada antrean retry otomatis yang tahan restart. Jika Drive gagal memberi akses, pesanan tetap paid, email ditandai gagal dan admin harus memperbaiki konfigurasi/akun lalu memakai tombol Resend email. Tidak ada retry otomatis yang tahan restart. Resend tidak mencabut izin Drive sebelumnya. Izin Drive tidak otomatis kedaluwarsa dan batas 7 hari/3 kali tidak berlaku pada link Drive langsung; owner dapat mencabut izin melalui Google Drive. Pembeli yang sudah mengunduh tetap bisa membagikan salinannya. Untuk file lokal, kirim ulang membuat token baru dan menonaktifkan token lama. Link eksternal yang ditambahkan manual tetap digunakan apa adanya; kebijakan aksesnya ditentukan penyedia link tersebut.
+
+## Pengujian
+
+Jalankan `npm test`. Sebelum menerima transaksi asli, uji SMTP nyata, akses Drive (upload dan download), produk, izin akses hanya email pembeli (uji juga dengan akun Google lain), expiry/limit unduhan lokal, restart, restore backup, dan alur pembayaran dengan akun sendiri. Integrasi Google/SMTP belum bisa diverifikasi tanpa kredensial dan akses layanan. Tidak ada jaminan bebas bug atau bebas serangan; lakukan audit keamanan independen dan monitoring sebelum produksi.
