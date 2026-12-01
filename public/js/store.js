@@ -126,16 +126,27 @@ async function initCheckout() {
   document.getElementById('checkout-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('button[type="submit"]');
+    const requiredIds = ['checkout-layout', 'checkout-payment', 'checkout-meta', 'checkout-order-reference', 'checkout-header-status'];
+    if (requiredIds.some(id => !document.getElementById(id))) {
+      message.textContent = 'Halaman checkout belum diperbarui. Refresh atau hubungi admin sebelum membuat pesanan.';
+      return;
+    }
     button.disabled = true; button.textContent = 'Menyiapkan pembayaran…'; message.textContent = '';
+    let order;
     try {
       const form = new FormData(event.currentTarget);
-      const order = await api('/api/checkout', { method: 'POST', body: JSON.stringify({ productId, name: form.get('name'), email: form.get('email'), quantity: Number(form.get('quantity')), coupon: couponInput.value.trim() }) });
+      order = await api('/api/checkout', { method: 'POST', body: JSON.stringify({ productId, name: form.get('name'), email: form.get('email'), quantity: Number(form.get('quantity')), coupon: couponInput.value.trim() }) });
       sessionStorage.setItem('vexil:lastOrder', order.orderId);
       sessionStorage.setItem(`vexil:order-access:${order.orderId}`, order.paymentStatusToken);
       renderPaymentOrder(order);
     } catch (error) {
-      message.textContent = error.message;
-      button.disabled = false; button.innerHTML = 'Lanjut ke pembayaran <span aria-hidden="true">↗</span>';
+      if (order?.orderId) {
+        message.textContent = `Pesanan ${order.orderId} sudah dibuat tetapi halaman pembayaran gagal dimuat. Jangan pesan ulang; hubungi admin.`;
+        button.textContent = 'Pesanan sudah dibuat';
+      } else {
+        message.textContent = error.message;
+        button.disabled = false; button.innerHTML = 'Lanjut ke pembayaran <span aria-hidden="true">↗</span>';
+      }
     }
   });
 }

@@ -1,3 +1,57 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080910"><title>Checkout | VexilStore</title><link rel="stylesheet" href="/css/store.css"><link rel="stylesheet" href="/css/cyber.css"><link rel="stylesheet" href="/css/checkout.css"><script defer src="/js/store.js"></script><script defer src="/js/cyber.js"></script></head>
-<body data-page="checkout"><header class="topbar"><a class="brand" href="/" aria-label="VexilStore home"><span class="brand-mark">V</span><span>Vexil<span class="brand-light">Store</span></span></a><nav class="main-nav"><a href="/products.html">Discover</a><a href="/#about">Our standard</a><a href="/#faq">FAQ</a></nav><div class="nav-actions"><a class="bag-link" href="/products.html">Back to store <span>↗</span></a></div></header><main class="wrap checkout-page"><div class="page-kicker"><a href="/">Home</a><span>/</span><a href="/products.html">Discover</a><span>/</span><span>Checkout</span></div><div class="checkout-layout"><section><p class="eyebrow">ONE LAST DETAIL</p><h1>Make it <em>yours.</em></h1><p class="checkout-intro">Your digital product is ready when your payment is verified.</p><form id="checkout-form" class="checkout-form"><label>Your name<input name="name" required minlength="2" maxlength="120" autocomplete="name"></label><label>Email for delivery<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label>Quantity<input name="quantity" type="number" min="1" max="10" value="1" required></label><p class="secure-note"><span>✳</span> Payment is handled by the store's configured provider. VexilStore never treats a redirect as payment confirmation.</p><button class="button button-primary" type="submit">Continue to secure payment <span>↗</span></button><p class="form-message" id="checkout-message" role="status"></p></form></section><aside class="order-summary"><p class="eyebrow">YOUR ORDER</p><div id="checkout-product" class="summary-product">Loading product…</div><div class="summary-total"><span>Total</span><strong id="checkout-total">—</strong></div><p class="summary-foot">Taxes and available payment details are shown by the payment provider.</p></aside></div></main><footer class="footer"><div class="wrap footer-inner"><a class="brand" href="/"><span class="brand-mark">V</span><span>Vexil<span class="brand-light">Store</span></span></a><p>Digital goods, considered.</p><div class="footer-links"><a href="/products.html">Discover</a><a href="/order-status.html">Find an order</a></div><small>© <span id="year"></span> VexilStore</small></div></footer><div class="toast" role="status" aria-live="polite"></div></body></html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090a10">
+  <title>Checkout | VexilStore</title>
+  <link rel="stylesheet" href="/css/store.css">
+  <link rel="stylesheet" href="/css/cyber.css">
+  <link rel="stylesheet" href="/css/checkout-redesign.css">
+  <script defer src="/js/store.js"></script>
+  <script defer src="/js/cyber.js"></script>
+</head>
+<body class="checkout-body" data-page="checkout">
+  <header class="checkout-header">
+    <a class="brand checkout-brand" href="/" aria-label="VexilStore home">
+      <span class="brand-mark">V</span><span>Vexil<span class="brand-light">Store</span></span>
+    </a>
+    <div class="checkout-header-meta" id="checkout-meta" hidden>
+      <span class="checkout-order-ref" id="checkout-order-reference"></span>
+      <span class="checkout-header-status" id="checkout-header-status">CHECKOUT</span>
+    </div>
+    <a class="checkout-back-link" href="/products.html"><span aria-hidden="true">←</span> Kembali ke toko</a>
+  </header>
+
+  <main class="checkout-shell wrap">
+    <div class="checkout-kicker"><span>VEXILSTORE / SECURE CHECKOUT</span><span>QRIS · IDR</span></div>
+    <div class="checkout-layout" id="checkout-layout">
+      <section class="checkout-form-pane" aria-labelledby="checkout-title">
+        <p class="checkout-eyebrow">DETAIL PELANGGAN</p>
+        <h1 id="checkout-title">Selesaikan pesanan.</h1>
+        <p class="checkout-intro">Data ini digunakan untuk mengirim produk setelah notifikasi cocok dengan pesanan.</p>
+        <form id="checkout-form" class="checkout-form">
+          <label>Nama lengkap<input name="name" required minlength="2" maxlength="120" autocomplete="name"></label>
+          <label>Email pengiriman<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+          <p class="secure-note">Untuk produk Google Drive, gunakan email yang terhubung ke akun Google dan login dengan akun tersebut untuk mengunduh.</p>
+          <label>Jumlah<input name="quantity" type="number" min="1" max="10" value="1" required></label>
+          <p class="secure-note"><span aria-hidden="true">✳</span> Status PAID mempercayai notifikasi dari Android Bridge terdaftar, bukan verifikasi bank independen.</p>
+          <button class="checkout-primary-button" type="submit">Lanjut ke pembayaran <span aria-hidden="true">↗</span></button>
+          <p class="form-message" id="checkout-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <aside class="checkout-summary" aria-labelledby="summary-title">
+        <div class="checkout-summary-head"><p class="checkout-eyebrow">RINGKASAN</p><span>01</span></div>
+        <h2 id="summary-title">Pesanan Anda</h2>
+        <div id="checkout-product" class="summary-product">Memuat produk…</div>
+        <div class="summary-total"><span>Estimasi total</span><strong id="checkout-total">—</strong></div>
+        <p class="summary-foot">Total final, diskon, dan nominal QRIS dihitung oleh server saat order dibuat.</p>
+      </aside>
+    </div>
+
+    <section class="checkout-payment" id="checkout-payment" aria-live="polite" hidden></section>
+  </main>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
