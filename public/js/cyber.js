@@ -13,7 +13,7 @@
     if (hero) {
       const profile = document.createElement('section');
       profile.className = 'store-profile wrap';
-      profile.innerHTML = '<div class="store-avatar" aria-label="VexilStore avatar">V</div><div class="store-profile-copy"><strong>@vexilstore</strong><small><span class="profile-status"></span> Digital goods store · online</small></div><div class="store-profile-social" aria-label="Store links"><a href="#featured" aria-label="Collection">◈</a><a href="mailto:support@vexilstore.example" aria-label="Support">✉</a></div>';
+      profile.innerHTML = '<div class="store-avatar" aria-label="VexilStore avatar">V</div><div class="store-profile-copy"><strong>@vexilstore</strong><small><span class="profile-status"></span> Produk &amp; solusi digital</small></div><div class="store-profile-social" aria-label="Store links"><a href="#featured" aria-label="Collection">◈</a></div>';
       hero.before(profile);
     }
   }
@@ -56,12 +56,12 @@
       const category = card.querySelector('.product-category')?.textContent || '';
       card.dataset.tier = tierForCategory(category);
       if (card.querySelector('.inventory-action')) return;
-      const stock = card.dataset.stock === 'out' || card.textContent.includes('Sold out') ? 'OUT OF STOCK' : 'AVAILABLE';
+      const stock = card.dataset.stock === 'out' || card.textContent.includes('Stok habis') ? 'STOK HABIS' : 'TERSEDIA';
       const meta = card.querySelector('.product-meta');
       if (meta) {
-        const availability = document.createElement('span'); availability.className = `product-stock ${stock === 'OUT OF STOCK' ? 'out' : ''}`; availability.textContent = stock;
+        const availability = document.createElement('span'); availability.className = `product-stock ${stock === 'STOK HABIS' ? 'out' : ''}`; availability.textContent = stock;
         const rail = document.createElement('span'); rail.className = 'tier-rail';
-        const action = document.createElement('span'); action.className = 'inventory-action'; action.innerHTML = '<span>VIEW DIGITAL ITEM</span><span>↗</span>';
+        const action = document.createElement('span'); action.className = 'inventory-action'; action.innerHTML = '<span>LIHAT PRODUK</span><span>↗</span>';
         meta.append(availability, rail, action);
       }
     });

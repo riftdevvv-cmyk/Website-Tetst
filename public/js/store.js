@@ -24,16 +24,16 @@ function showToast(message) {
 
 function productCard(product, index = 0) {
   const isNew = product.created_at && Date.now() - new Date(`${product.created_at.replace(' ', 'T')}Z`).getTime() < 14 * 24 * 60 * 60 * 1000;
-  const badges = `${product.stock < 1 ? '<span class="product-badge">Sold out</span>' : ''}${isNew ? '<span class="product-badge purple">New</span>' : ''}${product.best_seller ? '<span class="product-badge">Best seller</span>' : ''}`;
+  const badges = `${product.stock < 1 ? '<span class="product-badge">Stok habis</span>' : ''}${isNew ? '<span class="product-badge purple">Baru</span>' : ''}${product.best_seller ? '<span class="product-badge">Terlaris</span>' : ''}`;
   const visual = product.image_path || product.thumbnail_path ? `<img loading="lazy" src="${esc(product.image_path || product.thumbnail_path)}" alt="${esc(product.name)}">` : `<div class="product-placeholder" aria-hidden="true">${esc(product.name.slice(0, 1).toUpperCase())}</div>`;
   const unlimited = product.stock_type === 'unlimited';
   const out = !unlimited && (product.stock_type === 'digital' ? Number(product.stock) <= 0 : Number(product.stock) <= 0);
   const effectivePrice = product.discount_price_cents ?? product.price_cents;
-  return `<article class="product-card" data-stock="${out ? 'out' : 'available'}" style="animation-delay:${Math.min(index * 45, 270)}ms"><a class="card-link" href="/product.html?slug=${encodeURIComponent(product.slug)}"><div class="product-image">${visual}<div class="product-badges">${badges}${out ? '<span class="product-badge">Sold out</span>' : ''}</div></div><div class="product-meta"><span class="product-category">${esc(product.category || 'Digital goods')}</span><span class="product-name">${esc(product.name)}</span><span class="product-price">${effectivePrice < product.price_cents ? `<small>${money(product.price_cents)}</small> ${money(effectivePrice)}` : money(effectivePrice)}</span><p class="product-description">${esc(product.description || 'A digital item, ready for verified delivery.')}</p></div></a><button class="inventory-buy ${out ? 'is-disabled' : ''}" type="button" ${out ? 'disabled' : ''} data-buy-slug="${esc(product.slug)}" data-product-id="${product.id}">Beli Sekarang <span>↗</span></button></article>`;
+  return `<article class="product-card" data-stock="${out ? 'out' : 'available'}" style="animation-delay:${Math.min(index * 45, 270)}ms"><a class="card-link" href="/product.html?slug=${encodeURIComponent(product.slug)}"><div class="product-image">${visual}<div class="product-badges">${badges}${out ? '<span class="product-badge">Stok habis</span>' : ''}</div></div><div class="product-meta"><span class="product-category">${esc(product.category || 'Produk digital')}</span><span class="product-name">${esc(product.name)}</span><span class="product-price">${effectivePrice < product.price_cents ? `<small>${money(product.price_cents)}</small> ${money(effectivePrice)}` : money(effectivePrice)}</span><p class="product-description">${esc(product.description || 'Produk digital dari VexilStore.')}</p></div></a><button class="inventory-buy ${out ? 'is-disabled' : ''}" type="button" ${out ? 'disabled' : ''} data-buy-slug="${esc(product.slug)}" data-product-id="${product.id}">Beli Sekarang <span>↗</span></button></article>`;
 }
 
-function emptyProducts(target, text = 'Nothing here just yet.') {
-  target.innerHTML = `<div class="empty-state"><strong>${esc(text)}</strong><span>Our collection is being prepared.</span><a href="/">Return home</a></div>`;
+function emptyProducts(target, text = 'Belum ada produk yang tersedia.') {
+  target.innerHTML = `<div class="empty-state"><strong>${esc(text)}</strong><span>Koleksi produk sedang disiapkan.</span><a href="/">Kembali ke beranda</a></div>`;
 }
 
 async function loadCategories() {
@@ -41,7 +41,7 @@ async function loadCategories() {
   for (const id of ['category-list', 'catalog-categories']) {
     const target = document.getElementById(id);
     if (!target) continue;
-    target.innerHTML = `<button class="category-chip ${selectedCategory ? '' : 'is-active'}" data-category="">All items</button>${categories.map(category => `<button class="category-chip ${selectedCategory === category.slug ? 'is-active' : ''}" data-category="${esc(category.slug)}">${esc(category.name)}</button>`).join('')}`;
+    target.innerHTML = `<button class="category-chip ${selectedCategory ? '' : 'is-active'}" data-category="">Semua produk</button>${categories.map(category => `<button class="category-chip ${selectedCategory === category.slug ? 'is-active' : ''}" data-category="${esc(category.slug)}">${esc(category.name)}</button>`).join('')}`;
   }
   document.querySelectorAll('[data-category]').forEach(button => button.addEventListener('click', () => {
     selectedCategory = button.dataset.category;
@@ -61,7 +61,7 @@ async function loadProducts() {
   const shown = document.body.dataset.page === 'home' ? products.slice(0, 4) : products;
   const count = document.getElementById('result-count');
   if (count) count.textContent = `${products.length} ${products.length === 1 ? 'OBJECT' : 'OBJECTS'}`;
-  if (!shown.length) return emptyProducts(target, search ? 'No matches this time.' : 'The collection is taking shape.');
+  if (!shown.length) return emptyProducts(target, search ? 'Produk tidak ditemukan.' : 'Belum ada produk yang tersedia.');
   target.innerHTML = shown.map(productCard).join('');
 }
 
@@ -72,7 +72,7 @@ async function initHome() {
     title.innerHTML = esc(storefront.settings.headline).replace(/\n/g, '<br>');
   }
   const subtitle = document.getElementById('hero-subtitle');
-  if (subtitle) subtitle.textContent = storefront.settings.subtitle;
+  if (subtitle && storefront.settings.subtitle && storefront.settings.subtitle !== 'A curated collection for your next great idea.') subtitle.textContent = storefront.settings.subtitle;
   await Promise.all([loadCategories(), loadProducts()]);
 }
 
