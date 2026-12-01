@@ -174,3 +174,4 @@ body[data-page="checkout"] {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+.payment-unique-note { margin: 3px 0 0; color: #b4b9c9; font-size: 11px; line-height: 1.5; }
