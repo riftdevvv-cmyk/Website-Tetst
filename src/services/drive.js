@@ -28,6 +28,11 @@ function createDriveService(config = {}) {
   }
   return {
     grantReader,
+    async check() {
+      const response = await drive.files.get({fileId: folderId, fields: 'id,mimeType,trashed,capabilities(canAddChildren)', supportsAllDrives: true});
+      if (response.data.mimeType !== 'application/vnd.google-apps.folder' || response.data.trashed || response.data.capabilities?.canAddChildren !== true) throw new Error('Drive folder is unavailable or not writable');
+      return true;
+    },
     async upload(file) {
       const response = await drive.files.create({ requestBody: { name: file.originalname, parents: [folderId] }, media: { mimeType: file.mimetype, body: fs.createReadStream(file.path) }, fields: 'id', supportsAllDrives: true });
       return response.data.id;

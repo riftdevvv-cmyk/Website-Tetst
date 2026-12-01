@@ -182,6 +182,10 @@ test('storefront, checkout, admin auth and payment notification review workflow'
   assert.equal(inventoryBody.imported, 2);
   assert.equal(inventoryBody.duplicates, 1);
 
+  h.db.prepare("UPDATE payment_settings SET enabled=1 WHERE id=1").run();
+  const missingFileCheckout = await h.request('/api/checkout', { method:'POST', cookie:adminCookie, token:adminCsrf, headers:{'Content-Type':'application/json'}, body:JSON.stringify({productId:h.productId,name:'Test Buyer',email:'buyer@example.test',quantity:1}) });
+  assert.equal(missingFileCheckout.status, 409);
+  assert.match((await missingFileCheckout.json()).error, /File produk belum tersedia/);
   const fileForm = new FormData();
   fileForm.append('productId', String(h.productId));
   fileForm.append('file', new Blob([Buffer.from([0x50,0x4b,0x03,0x04,0,0,0,0])], { type: 'application/zip' }), 'studio.zip');
@@ -328,6 +332,7 @@ test('ambiguous and late notification matches remain unpaid', async t => {
   const h=await createHarness();
   t.after(()=>{h.server.close();h.db.close();fs.rmSync(h.storageDir,{recursive:true,force:true});});
   h.db.prepare('UPDATE payment_settings SET enabled=1,unique_amount_enabled=1 WHERE id=1').run();
+  h.db.prepare("INSERT INTO digital_files(product_id,storage_name,original_name,mime_type,source_type,download_url) VALUES(?,'x','kit.zip','text/url','link','https://example.com/kit.zip')").run(h.productId);
   const csrfResponse=await h.request('/api/csrf');
   const cookie=h.getCookie(csrfResponse);
   const token=(await csrfResponse.json()).token;
@@ -411,4 +416,29 @@ test('verified payment grants the buyer Drive access before emailing the direct 
   assert.deepEqual(granted, [{id:'private-drive-id',email:'buyer@example.test'}]);
   assert.match(h.customerMailHtml(), /https:\/\/drive\.google\.com\/uc\?export=download&amp;id=private-drive-id/);
   assert.equal(h.mailCounts().customerMailCount, 1);
+});
+
+test('admin Drive check and JAR upload report storage and never hide Drive failures', async t => {
+  let fail = false;
+  const drive = { check: async () => { if (fail) throw new Error('sensitive raw error'); }, upload: async () => { if (fail) throw new Error('sensitive raw error'); return 'drive-file-id'; }, remove: async () => {} };
+  const h = await createHarness(drive);
+  t.after(() => { h.server.close(); h.db.close(); fs.rmSync(h.storageDir, {recursive:true,force:true}); });
+  assert.equal((await h.request('/api/admin/delivery/drive-status')).status, 401);
+  const csrf = await h.request('/api/csrf');
+  const login = await h.request('/api/auth/login', {method:'POST', cookie:h.getCookie(csrf), token:(await csrf.json()).token, headers:{'Content-Type':'application/json'}, body:JSON.stringify({email:'owner@vexil.test',password:h.adminPassword})});
+  const cookie=h.getCookie(login), token=(await login.json()).csrfToken;
+  assert.equal((await (await h.request('/api/admin/delivery/drive-status',{cookie})).json()).connected,true);
+  const form = () => { const data = new FormData(); data.append('productId',String(h.productId)); data.append('file',new Blob([Buffer.from([0x50,0x4b,0x03,0x04,0,0,0,0])],{type:'application/octet-stream'}),'plugin.jar'); return data; };
+  const uploaded=await h.request('/api/admin/delivery/files',{method:'POST',cookie,token,body:form()});
+  assert.equal(uploaded.status,201);
+  assert.equal((await uploaded.json()).uploaded[0].storage,'drive');
+  assert.equal(h.db.prepare('SELECT source_type FROM digital_files WHERE product_id=?').get(h.productId).source_type,'drive');
+  fail=true;
+  const status=await (await h.request('/api/admin/delivery/drive-status',{cookie})).json();
+  assert.equal(status.connected,false);
+  assert.doesNotMatch(JSON.stringify(status),/sensitive raw error/);
+  const failed=await h.request('/api/admin/delivery/files',{method:'POST',cookie,token,body:form()});
+  assert.equal(failed.status,502);
+  assert.doesNotMatch(JSON.stringify(await failed.json()),/sensitive raw error/);
+  assert.equal(h.db.prepare('SELECT COUNT(*) AS count FROM digital_files WHERE product_id=?').get(h.productId).count,1);
 });

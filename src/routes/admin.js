@@ -19,7 +19,7 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
   const router = express.Router();
   router.use(requireAdmin);
   const allowedFiles = new Map([
-    ['.pdf', 'application/pdf'], ['.zip', 'application/zip'], ['.png', 'image/png'],
+    ['.pdf', 'application/pdf'], ['.zip', 'application/zip'], ['.jar', 'application/java-archive'], ['.png', 'image/png'],
     ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.mp3', 'audio/mpeg'],
     ['.mp4', 'video/mp4'], ['.txt', 'text/plain']
   ]);
@@ -41,7 +41,12 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
     limits: { fileSize: 50 * 1024 * 1024, files: 10 },
     fileFilter: (_req, file, callback) => {
       const extension = path.extname(file.originalname).toLowerCase();
-      callback(null, allowedFiles.get(extension) === file.mimetype);
+      const expected = allowedFiles.get(extension);
+      if (!expected) return callback(null, false);
+      const generic = ['application/octet-stream', 'application/x-zip-compressed'].includes(file.mimetype);
+      if (file.mimetype !== expected && !generic && !(extension === '.jar' && file.mimetype === 'application/zip')) return callback(null, false);
+      file.mimetype = expected;
+      callback(null, true);
     }
   });
   const thumbnailUpload = multer({
@@ -404,7 +409,13 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
     res.json({ deleted: true });
   });
 
-  router.get('/delivery', (_req, res) => res.json({ files: db.prepare(`SELECT f.id,f.product_id,p.name AS product_name,f.original_name,f.mime_type,f.created_at
+  router.get('/delivery/drive-status', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deliveryService.drive) return res.json({ configured: false, connected: false, message: 'Google Drive belum dikonfigurasi. Upload file akan disimpan lokal, bukan di Drive.' });
+    try { await deliveryService.drive.check(); return res.json({ configured: true, connected: true, message: 'Google Drive terhubung dan folder dapat ditulis.' }); }
+    catch { return res.json({ configured: true, connected: false, message: 'Google Drive gagal terhubung. Periksa refresh token, akses Drive API, folder ID dan izin folder.' }); }
+  });
+  router.get('/delivery', (_req, res) => res.json({ files: db.prepare(`SELECT f.id,f.product_id,p.name AS product_name,f.original_name,f.mime_type,f.source_type,f.created_at
     FROM digital_files f JOIN products p ON p.id=f.product_id ORDER BY f.created_at DESC`).all(),
     keys: db.prepare(`SELECT k.id,k.product_id,p.name AS product_name,k.assigned_at,k.created_at,k.order_item_id
     FROM license_keys k JOIN products p ON p.id=k.product_id ORDER BY k.created_at DESC`).all(),
@@ -420,17 +431,19 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
       return res.status(400).json({ error: 'Choose a valid product and allowed file types' });
     }
     const inserted = [];
+    const rejected = [];
+    let storageError = false;
     for (const file of req.files) {
       const header = fs.readFileSync(file.path).subarray(0, 16);
       let signatureValid = false;
       if (file.mimetype === 'application/pdf') signatureValid = header.toString('ascii', 0, 5) === '%PDF-';
-      if (file.mimetype === 'application/zip') signatureValid = header[0] === 0x50 && header[1] === 0x4b && [0x03,0x05,0x07].includes(header[2]);
+      if (['application/zip', 'application/java-archive'].includes(file.mimetype)) signatureValid = header[0] === 0x50 && header[1] === 0x4b && [0x03,0x05,0x07].includes(header[2]);
       if (file.mimetype === 'image/png') signatureValid = header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
       if (file.mimetype === 'image/jpeg') signatureValid = header[0] === 255 && header[1] === 216 && header[2] === 255;
       if (file.mimetype === 'audio/mpeg') signatureValid = header.toString('ascii',0,3) === 'ID3' || (header[0] === 255 && (header[1] & 0xe0) === 0xe0);
       if (file.mimetype === 'video/mp4') signatureValid = header.toString('ascii',4,8) === 'ftyp';
       if (file.mimetype === 'text/plain') signatureValid = !header.includes(0) && !header.toString('utf8').includes('\uFFFD');
-      if (!signatureValid) { fs.unlinkSync(file.path); continue; }
+      if (!signatureValid) { rejected.push(String(file.originalname)); fs.unlinkSync(file.path); continue; }
       let driveId;
       try {
         if (deliveryService.drive) driveId = await deliveryService.drive.upload(file);
@@ -438,15 +451,16 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
         const result = db.prepare("INSERT INTO digital_files (product_id,storage_name,original_name,mime_type,source_type) VALUES (?,?,?,?, ?)")
           .run(productId, driveId || file.filename, originalName, file.mimetype, driveId ? 'drive' : 'file');
         if (driveId) fs.unlinkSync(file.path);
-        inserted.push({ id: result.lastInsertRowid, originalName });
+        inserted.push({ id: result.lastInsertRowid, originalName, storage: driveId ? 'drive' : 'local' });
         audit(db, req, 'delivery.file_uploaded', 'digital_file', result.lastInsertRowid, { productId });
       } catch {
+        storageError = true; rejected.push(String(file.originalname));
         if (driveId) await deliveryService.drive.remove(driveId).catch(() => {});
         if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
       }
     }
-    if (!inserted.length) return res.status(400).json({ error: 'No valid digital files were uploaded' });
-    res.status(201).json({ uploaded: inserted });
+    if (!inserted.length) return res.status(storageError ? 502 : 400).json({ error: storageError ? 'Upload gagal. Periksa koneksi Google Drive, refresh token dan izin folder.' : 'File ditolak. Periksa tipe dan isi file.' });
+    res.status(201).json({ uploaded: inserted, rejected });
   }));
   router.post('/delivery/links', (req, res) => {
     const productId = Number(req.body.productId);

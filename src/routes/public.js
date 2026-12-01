@@ -57,6 +57,7 @@ function createPublicRouter({ db, qrisDynamicConfig, deliveryService, emailServi
     if (!paymentSettings?.enabled || !paymentSettings.qris_image_path) return res.status(503).json({ error: 'Pembayaran QRIS GoPay Merchant belum dikonfigurasi atau belum aktif' });
     const product = db.prepare("SELECT * FROM products WHERE id=? AND published=1 AND deleted_at IS NULL AND status IN ('active','published')").get(productId);
     if (!product) return res.status(409).json({ error: 'Product is unavailable or out of stock' });
+    if (product.delivery_type === 'file' && !db.prepare('SELECT 1 FROM digital_files WHERE product_id=? LIMIT 1').get(productId)) return res.status(409).json({ error: 'File produk belum tersedia. Silakan hubungi admin sebelum membeli.' });
     if (product.stock_type === 'manual' && product.stock < quantity) return res.status(409).json({ error: 'Product is unavailable or out of stock' });
     if (product.stock_type === 'digital') {
       const available = db.prepare("SELECT COUNT(*) AS count FROM inventory_items WHERE product_id=? AND status='available'").get(productId).count;
@@ -66,6 +67,7 @@ function createPublicRouter({ db, qrisDynamicConfig, deliveryService, emailServi
     const createOrder = db.transaction(() => {
       const currentProduct = db.prepare("SELECT * FROM products WHERE id=? AND published=1 AND deleted_at IS NULL AND status IN ('active','published')").get(productId);
       if (!currentProduct) throw Object.assign(new Error('Product is unavailable or out of stock'), { status: 409 });
+      if (currentProduct.delivery_type === 'file' && !db.prepare('SELECT 1 FROM digital_files WHERE product_id=? LIMIT 1').get(productId)) throw Object.assign(new Error('File produk belum tersedia. Silakan hubungi admin sebelum membeli.'), { status: 409 });
       if (currentProduct.stock_type === 'manual' && currentProduct.stock < quantity) {
         throw Object.assign(new Error('Product is unavailable or out of stock'), { status: 409 });
       }
