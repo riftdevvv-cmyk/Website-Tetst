@@ -6,6 +6,7 @@ const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 const { hashDeviceKey, generateDeviceKey, sanitizePayload, sha256 } = require('../services/gopay-payment');
 const { audit } = require('../middleware/security');
+const { renderOrderEmail } = require('../services/order-email');
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -86,8 +87,8 @@ function createPaymentRouter({ db, deliveryService, emailService }) {
       JOIN customers c ON c.id=o.customer_id WHERE o.id=? AND o.payment_status='PAID'`).get(orderId);
     if(!order)return;
     const delivery=await deliveryService.prepareForOrder(orderId);
-    const deliveryText=delivery.map(item=>item.type==='file'||item.type==='link'?`<a href="${escapeHtml(item.url)}">${item.type==='link'?'Open':'Download'} ${escapeHtml(item.fileName)}</a>`:`${escapeHtml(item.type)}: ${escapeHtml(item.value)}`).join('<br>')||'Delivery is being prepared.';
-    const messages=[emailService.sendOnce({to:order.email,subject:`Pembayaran VexilStore ${order.order_number} dikonfirmasi`,html:`<h1>Pembayaran dikonfirmasi</h1><p>Order: ${escapeHtml(order.order_number)}</p><p>Total: Rp${order.payment_total_cents.toLocaleString('id-ID')}</p><p>${deliveryText}</p><p>Untuk file Google Drive, login dengan akun Google yang memakai email pembelian.</p>`,template:'gopay_payment_success_customer',orderId})];
+    if (!delivery.length) db.prepare("INSERT INTO notifications (type,title,message) VALUES ('delivery_missing','Pengiriman perlu diperiksa',?)").run(`Pesanan ${order.order_number} belum memiliki file, link, atau kode pengiriman. Periksa produk dan kirim ulang.`);
+    const messages=[emailService.sendOnce({to:order.email,subject:`Terima kasih sudah order di VexilStore - ${order.order_number}`,html:renderOrderEmail({orderNumber:order.order_number,total:order.payment_total_cents,delivery}),template:'gopay_payment_success_customer',orderId})];
     if(emailService.adminEmail)messages.push(emailService.sendOnce({to:emailService.adminEmail,subject:`GoPay payment matched ${order.order_number}`,html:`<p>Order ${escapeHtml(order.order_number)} was automatically matched using the registered Android notification Bridge.</p>`,template:'gopay_payment_success_admin',orderId}));
     await Promise.all(messages);
   }

@@ -7,6 +7,7 @@ const multer = require('multer');
 const { requireAdmin, audit } = require('../middleware/security');
 const { generateDeviceKey, hashDeviceKey } = require('../services/gopay-payment');
 const { decodeStaticQrisImage } = require('../services/qris-dynamic');
+const { renderOrderEmail } = require('../services/order-email');
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -343,14 +344,12 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
   router.post('/orders/:id/resend', async (req, res) => {
     const order = db.prepare(`SELECT o.*,c.email,c.name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=? AND o.status='paid'`).get(req.params.id);
     if (!order) return res.status(404).json({ error: 'Paid order not found' });
-    const items = db.prepare('SELECT product_name, quantity FROM order_items WHERE order_id=?').all(order.id);
     db.transaction(() => deliveryService.issueForOrder(order.id, { rotate: true }))();
     let delivery;
     try { delivery = await deliveryService.prepareForOrder(order.id); }
     catch { return res.status(502).json({ error: 'Drive access could not be granted. Check Drive settings and buyer email, then retry.' }); }
-    const productText = items.map(item => `${escapeHtml(item.product_name)} x${item.quantity}`).join(', ');
-    const deliveryText = delivery.map(item => (item.type === 'file' || item.type === 'link') ? `<a href="${escapeHtml(item.url)}">Download ${escapeHtml(item.fileName)}</a>` : `${escapeHtml(item.type)}: ${escapeHtml(item.value)}`).join('<br>');
-    const result = await emailService.send({ to: order.email, subject: `VexilStore order ${order.order_number}`, html: `<h1>Order ${escapeHtml(order.order_number)}</h1><p>${productText}</p><p>${deliveryText}</p><p>Untuk file Google Drive, login dengan akun Google yang memakai email pembelian.</p>`, template: 'manual_resend', orderId: order.id });
+    if (!delivery.length) return res.status(409).json({ error: 'Belum ada file, link, atau kode untuk pesanan ini. Tambahkan pengiriman ke produk terlebih dahulu.' });
+    const result = await emailService.send({ to: order.email, subject: `Terima kasih sudah order di VexilStore - ${order.order_number}`, html: renderOrderEmail({orderNumber:order.order_number,total:order.payment_total_cents ?? order.total_cents,delivery}), template: 'manual_resend', orderId: order.id });
     audit(db, req, 'order.email_resent', 'order', order.id, { sent: result.sent });
     res.json(result);
   });
@@ -623,8 +622,8 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
       return res.status(200).json({verified:true,status:'PAID',orderId:order.order_number,deliveryIssued:false,error:'Drive access could not be granted; check settings and resend email'});
     }
     const customer=db.prepare('SELECT c.* FROM customers c JOIN orders o ON o.customer_id=c.id WHERE o.id=?').get(order.id);
-    const deliveryText=delivery.map(item=>(item.type==='file'||item.type==='link')?`<a href="${escapeHtml(item.url)}">Download ${escapeHtml(item.fileName)}</a>`:`${escapeHtml(item.type)}: ${escapeHtml(item.value)}`).join('<br>')||'Delivery is being prepared.';
-    void emailService.sendOnce({to:customer.email,subject:`Pembayaran VexilStore ${order.order_number} dikonfirmasi`,html:`<h1>Pembayaran dikonfirmasi</h1><p>Order: ${escapeHtml(order.order_number)}</p><p>Total: Rp${order.payment_total_cents.toLocaleString('id-ID')}</p><p>${deliveryText}</p><p>Untuk file Google Drive, login dengan akun Google yang memakai email pembelian.</p>`,template:'gopay_payment_success_customer',orderId:order.id});
+    if (!delivery.length) db.prepare("INSERT INTO notifications (type,title,message) VALUES ('delivery_missing','Pengiriman perlu diperiksa',?)").run(`Pesanan ${order.order_number} belum memiliki file, link, atau kode pengiriman. Periksa produk dan kirim ulang.`);
+    void emailService.sendOnce({to:customer.email,subject:`Terima kasih sudah order di VexilStore - ${order.order_number}`,html:renderOrderEmail({orderNumber:order.order_number,total:order.payment_total_cents,delivery}),template:'gopay_payment_success_customer',orderId:order.id});
     if(emailService.adminEmail)void emailService.sendOnce({to:emailService.adminEmail,subject:`GoPay payment verified ${order.order_number}`,html:`<p>Order ${escapeHtml(order.order_number)} was manually verified against GoPay Merchant.</p>`,template:'gopay_payment_success_admin',orderId:order.id});
     res.json({verified:true,status:'PAID',orderId:order.order_number,deliveryIssued:delivery.length>0});
   });
