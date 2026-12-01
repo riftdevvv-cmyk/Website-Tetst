@@ -8,6 +8,7 @@ const { requireAdmin, audit } = require('../middleware/security');
 const { generateDeviceKey, hashDeviceKey } = require('../services/gopay-payment');
 const { decodeStaticQrisImage } = require('../services/qris-dynamic');
 const { renderOrderEmail } = require('../services/order-email');
+const { describeDriveError } = require('../services/drive');
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -413,7 +414,7 @@ function createAdminRouter({ db, emailService, paymentProvider, deliveryService 
     res.set('Cache-Control', 'no-store');
     if (!deliveryService.drive) return res.json({ configured: false, connected: false, message: 'Google Drive belum dikonfigurasi. Upload file akan disimpan lokal, bukan di Drive.' });
     try { await deliveryService.drive.check(); return res.json({ configured: true, connected: true, message: 'Google Drive terhubung dan folder dapat ditulis.' }); }
-    catch { return res.json({ configured: true, connected: false, message: 'Google Drive gagal terhubung. Periksa refresh token, akses Drive API, folder ID dan izin folder.' }); }
+    catch (error) { return res.json({ configured: true, connected: false, ...describeDriveError(error) }); }
   });
   router.get('/delivery', (_req, res) => res.json({ files: db.prepare(`SELECT f.id,f.product_id,p.name AS product_name,f.original_name,f.mime_type,f.source_type,f.created_at
     FROM digital_files f JOIN products p ON p.id=f.product_id ORDER BY f.created_at DESC`).all(),

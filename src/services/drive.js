@@ -30,7 +30,7 @@ function createDriveService(config = {}) {
     grantReader,
     async check() {
       const response = await drive.files.get({fileId: folderId, fields: 'id,mimeType,trashed,capabilities(canAddChildren)', supportsAllDrives: true});
-      if (response.data.mimeType !== 'application/vnd.google-apps.folder' || response.data.trashed || response.data.capabilities?.canAddChildren !== true) throw new Error('Drive folder is unavailable or not writable');
+      if (response.data.mimeType !== 'application/vnd.google-apps.folder' || response.data.trashed || response.data.capabilities?.canAddChildren !== true) throw Object.assign(new Error('Drive folder is unavailable or not writable'), { code: 'DRIVE_FOLDER_NOT_WRITABLE' });
       return true;
     },
     async upload(file) {
@@ -44,4 +44,18 @@ function createDriveService(config = {}) {
     }
   };
 }
-module.exports = { createDriveService };
+function describeDriveError(error) {
+  const data = error?.response?.data;
+  const oauthCode = typeof data?.error === 'string' ? data.error : '';
+  const status = Number(error?.response?.status || (typeof error?.code === 'number' ? error.code : 0));
+  const code = String(error?.code || error?.cause?.code || '');
+  if (oauthCode === 'invalid_grant') return { code: 'INVALID_GRANT', message: 'Refresh token ditolak atau kedaluwarsa. Buat token baru dengan client OAuth dan akun Drive yang sama.' };
+  if (oauthCode === 'invalid_client' || status === 401) return { code: 'AUTH_FAILED', message: 'Autentikasi Google ditolak. Periksa client ID, client secret, dan refresh token dari OAuth client yang sama.' };
+  if (oauthCode === 'access_denied') return { code: 'ACCESS_DENIED', message: 'Akses OAuth ditolak. Periksa izin aplikasi dan test user di Google Cloud.' };
+  if (code === 'DRIVE_FOLDER_NOT_WRITABLE') return { code: 'FOLDER_NOT_WRITABLE', message: 'Folder Drive tidak tersedia atau tidak bisa ditulis. Periksa ID folder dan hak akses akun Google.' };
+  if (status === 404) return { code: 'FOLDER_NOT_FOUND', message: 'Folder Drive tidak ditemukan atau akun tidak memiliki akses. Periksa folder ID dan akun Google.' };
+  if (status === 403) return { code: 'FORBIDDEN', message: 'Google menolak akses. Periksa apakah Drive API aktif, scope Drive disetujui, dan akun berhak mengakses folder.' };
+  if (['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','ECONNABORTED','ENETUNREACH'].includes(code)) return { code: 'NETWORK', message: 'Server hosting tidak dapat menghubungi Google. Periksa akses internet/DNS/HTTPS dengan penyedia hosting.' };
+  return { code: 'UNKNOWN', message: 'Google Drive gagal terhubung. Periksa OAuth, Drive API, izin folder, dan jaringan hosting.' };
+}
+module.exports = { createDriveService, describeDriveError };

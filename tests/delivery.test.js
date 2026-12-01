@@ -65,3 +65,20 @@ test('resending an order after adding a file uses the purchased product only', a
     assert.deepEqual(await service.prepareForOrder(order), delivery);
   } finally { db.close(); fs.rmSync(dir, {recursive:true,force:true}); }
 });
+
+test('Drive diagnostics classify errors without exposing credentials', () => {
+  const { describeDriveError } = require('../src/services/drive');
+  for (const [error, expected] of [
+    [{response:{status:400,data:{error:'invalid_grant',error_description:'secret-token'}}},'INVALID_GRANT'],
+    [{response:{status:401,data:{error:'invalid_client'}}},'AUTH_FAILED'],
+    [{response:{status:403}},'FORBIDDEN'],
+    [{response:{status:404}},'FOLDER_NOT_FOUND'],
+    [{code:'DRIVE_FOLDER_NOT_WRITABLE'},'FOLDER_NOT_WRITABLE'],
+    [{code:'ENOTFOUND'},'NETWORK'],
+    [{message:'secret-token'},'UNKNOWN']
+  ]) {
+    const result = describeDriveError(error);
+    assert.equal(result.code, expected);
+    assert.doesNotMatch(JSON.stringify(result), /secret-token/);
+  }
+});
